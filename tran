@@ -1,0 +1,225 @@
+--[[ 
+  Map Transparency Toggle (LocalScript)
+  Место: StarterPlayer → StarterPlayerScripts
+]]
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player    = Players.LocalPlayer
+local gui       = Instance.new("ScreenGui")
+local running   = true
+local connections = {}
+
+-- параметры прозрачности
+local targetTransparency = 0.5
+local isToggled         = false
+local descAddedConn
+
+-- функция безопасного привязывания событий
+local function bind(event, fn)
+    local conn = event:Connect(function(...)
+        if running then
+            fn(...)
+        end
+    end)
+    table.insert(connections, conn)
+    return conn
+end
+
+-- Прозрачность: часть для включения
+local function applyTransparency()
+    -- обновляем все существующие детали
+    for _, part in ipairs(workspace:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local keepOpaque = false
+            for _, pl in ipairs(Players:GetPlayers()) do
+                if part:IsDescendantOf(pl.Character or {}) then
+                    keepOpaque = true
+                    break
+                end
+            end
+            if not keepOpaque then
+                part.LocalTransparencyModifier = targetTransparency
+            end
+        end
+    end
+
+    -- слушаем новые детали
+    descAddedConn = workspace.DescendantAdded:Connect(function(desc)
+        if desc:IsA("BasePart") then
+            local keepOpaque = false
+            for _, pl in ipairs(Players:GetPlayers()) do
+                if desc:IsDescendantOf(pl.Character or {}) then
+                    keepOpaque = true
+                    break
+                end
+            end
+            if not keepOpaque then
+                desc.LocalTransparencyModifier = targetTransparency
+            end
+        end
+    end)
+end
+
+-- Сброс прозрачности
+local function revertTransparency()
+    -- отключаем слушатель
+    if descAddedConn then
+        descAddedConn:Disconnect()
+        descAddedConn = nil
+    end
+
+    -- возвращаем всем деталям нормальный вид
+    for _, part in ipairs(workspace:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.LocalTransparencyModifier = 0
+        end
+    end
+end
+
+-- Создаём GUI
+gui.Name         = "MapTransGui"
+gui.ResetOnSpawn = false
+gui.Parent       = player:WaitForChild("PlayerGui")
+
+-- Основной фрейм
+local frame = Instance.new("Frame", gui)
+frame.Name             = "MainFrame"
+frame.Size             = UDim2.new(0, 240, 0, 80)
+frame.Position         = UDim2.new(0, 20, 0, 20)
+frame.BackgroundColor3 = Color3.fromRGB(0, 5, 0)
+frame.BorderSizePixel  = 0
+
+-- Неоновая обводка
+local outline = Instance.new("UIStroke", frame)
+outline.Thickness    = 2
+outline.Color        = Color3.fromRGB(0, 255, 0)
+outline.Transparency = 0.4
+
+-- Заголовок (для перетаскивания и кнопок)
+local header = Instance.new("Frame", frame)
+header.Name             = "Header"
+header.Size             = UDim2.new(1, 0, 0, 24)
+header.Position         = UDim2.new(0, 0, 0, 0)
+header.BackgroundTransparency = 1
+header.Active           = true
+header.Draggable        = false  -- мы сами обрабатываем перетаскивание
+
+local titleLabel = Instance.new("TextLabel", header)
+titleLabel.Text                  = "▢ MAP TRANSPARENCY"
+titleLabel.Size                  = UDim2.new(1, -40, 1, 0)
+titleLabel.Position              = UDim2.new(0, 8, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3            = Color3.fromRGB(0, 255, 0)
+titleLabel.Font                  = Enum.Font.Code
+titleLabel.TextSize              = 18
+titleLabel.TextXAlignment        = Enum.TextXAlignment.Left
+
+-- Кнопка Close
+local closeBtn = Instance.new("TextButton", header)
+closeBtn.Name            = "CloseBtn"
+closeBtn.Text            = "✕"
+closeBtn.Size            = UDim2.new(0, 24, 0, 24)
+closeBtn.Position        = UDim2.new(1, -28, 0, 0)
+closeBtn.BackgroundColor3= Color3.fromRGB(50, 0, 0)
+closeBtn.BorderSizePixel = 0
+closeBtn.TextColor3      = Color3.fromRGB(255, 255, 255)
+closeBtn.Font            = Enum.Font.Code
+closeBtn.TextSize        = 18
+
+-- Метка и кнопка-тоггл
+local toggleLabel = Instance.new("TextLabel", frame)
+toggleLabel.Text                  = "TRANSPARENCY:"
+toggleLabel.Size                  = UDim2.new(0, 100, 0, 24)
+toggleLabel.Position              = UDim2.new(0, 8, 0, 28)
+toggleLabel.BackgroundTransparency = 1
+toggleLabel.TextColor3            = Color3.fromRGB(0, 255, 0)
+toggleLabel.Font                  = Enum.Font.Code
+toggleLabel.TextSize              = 18
+
+local toggleBtn = Instance.new("TextButton", frame)
+toggleBtn.Name             = "ToggleBtn"
+toggleBtn.Size             = UDim2.new(0, 100, 0, 24)
+toggleBtn.Position         = UDim2.new(0, 128, 0, 28)
+toggleBtn.Text             = "OFF"
+toggleBtn.Font             = Enum.Font.Code
+toggleBtn.TextSize         = 18
+toggleBtn.TextColor3       = Color3.fromRGB(255, 0, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(5, 0, 0)
+toggleBtn.BorderSizePixel  = 0
+
+-- Обработчик тумблера
+bind(toggleBtn.MouseButton1Click, function()
+    isToggled = not isToggled
+
+    if isToggled then
+        toggleBtn.Text       = "ON"
+        toggleBtn.TextColor3 = Color3.fromRGB(0, 255, 0)
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 15, 0)
+        applyTransparency()
+    else
+        toggleBtn.Text       = "OFF"
+        toggleBtn.TextColor3 = Color3.fromRGB(255, 0, 0)
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(5, 0, 0)
+        revertTransparency()
+    end
+end)
+
+-- Логика закрытия панели
+bind(closeBtn.MouseButton1Click, function()
+    running = false
+    revertTransparency()
+    for _, c in ipairs(connections) do
+        c:Disconnect()
+    end
+    gui:Destroy()
+    script:Destroy()
+end)
+
+-- Перетаскивание фрейма
+local dragging, dragInput, dragStart, startPos
+local function updateDrag(input)
+    local delta = input.Position - dragStart
+    frame.Position = UDim2.new(
+        startPos.X.Scale,
+        startPos.X.Offset + delta.X,
+        startPos.Y.Scale,
+        startPos.Y.Offset + delta.Y
+    )
+end
+
+bind(frame.InputBegan, function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging  = true
+        dragStart = input.Position
+        startPos  = frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+bind(frame.InputChanged, function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement 
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+bind(UserInputService.InputChanged, function(input)
+    if dragging and input == dragInput then
+        updateDrag(input)
+    end
+end)
+
+-- Неоновый «фликер»
+task.spawn(function()
+    while running and RunService.Heartbeat:Wait() do
+        outline.Transparency = 0.3 + math.noise(tick()*5)*0.2
+    end
+end)
